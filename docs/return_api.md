@@ -150,6 +150,9 @@ RESPONSE:
 ## POST Add attachment to return
 Wymaga autoryzacji użytkownika oraz podania klucza X-API-KEY. Wymaga content-type: multipart/form-data. 
 Pozwala na dodanie załącznika do zwrotu.
+Dozwolone typy plików ustawia `RETURNS_ALLOWED_ATTACHMENT_EXTENSIONS` (domyślnie pdf, txt, csv, jpg, jpeg, png, gif,
+webp, heic, doc, docx, xls, xlsx, odt, ods); liczy się ostatnie rozszerzenie nazwy, bez względu na wielkość liter, a plik
+typu o znanej sygnaturze musi się nią zaczynać. Inny plik: 400 `4017`, a z takiego żądania nic nie jest zapisywane.
 `POST /api/returns/V1/<channel_idx>/returns/<return_id>/`:
 
 curl:
@@ -311,7 +314,7 @@ Zwraca szczegóły zwrotu.
 ```
 
 ## GET Return attachment
-Pozwala na pobranie załącznika (pliku) zwrotu. Plik jest w body odpowiedzi, przeglądarka powinna rozpoznać to jako pobranie pliku. Nie potrzebny jest api-key.
+Wymaga autoryzacji użytkownika (token klienta; bez niego 401). Nie potrzebny jest api-key. Pozwala na pobranie załącznika (pliku) zwrotu zalogowanego klienta; zwrot innego klienta, zamówienie gościa albo `customer_id` inny niż klienta z tokenu: 403. Plik jest w body odpowiedzi, przeglądarka powinna rozpoznać to jako pobranie pliku.
 `GET /api/returns/V1/<channel_idx>/returns/<return_id>/file/<file_id>/customer/<customer_id>`:
 
 curl:

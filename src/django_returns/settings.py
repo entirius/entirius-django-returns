@@ -15,6 +15,18 @@ PRIVATE_DIR = getattr(settings, "PRIVATE_DIR", None)
 if not PRIVATE_DIR:
     raise OSError("Setting PRIVATE_DIR is not set. Default should be '/private'.")
 RETURN_DIR = os.path.join(PRIVATE_DIR, "returns/")
+# File types a customer attachment may have: the last extension of the file name, case-insensitive. A type with a
+# known signature (services/attachment_service.py) must also start with it; txt, csv, heic and any other listed type
+# are checked by their extension only.
+_DEFAULT_ATTACHMENT_EXTENSIONS = (
+    "pdf", "txt", "csv",
+    "jpg", "jpeg", "png", "gif", "webp", "heic",
+    "doc", "docx", "xls", "xlsx", "odt", "ods",
+)  # fmt: skip
+RETURNS_ALLOWED_ATTACHMENT_EXTENSIONS = frozenset(
+    ext.lower().lstrip(".")
+    for ext in getattr(settings, "RETURNS_ALLOWED_ATTACHMENT_EXTENSIONS", _DEFAULT_ATTACHMENT_EXTENSIONS)
+)
 # RETURN_CONFIRMATION_EMAIL_TEMPLATE_PATH_HTML - is path to email template -  html
 RETURN_CONFIRMATION_EMAIL_TEMPLATE_PATH_HTML = getattr(
     settings, "NEW_ACCOUNT_EMAIL_TEMPLATE_PATH_HTML", "django_returns/email/default_return.html"

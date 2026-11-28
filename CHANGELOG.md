@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+### Changes
+
+- Attachments: allowed file types are configurable (`RETURNS_ALLOWED_ATTACHMENT_EXTENSIONS`) and checked before the
+  file is stored. The last extension of the file name counts, case-insensitive; a type with a known signature must
+  also start with it. Any other file answers 400 `4017` and nothing of that request is stored.
+- Attachment downloads are served as downloads: the staff routes answer `application/octet-stream` with
+  `Content-Disposition: attachment` and `X-Content-Type-Options: nosniff`, check the permission first (401 as before)
+  and answer 404 for an unknown return or attachment or a missing file.
+- Return attachment download requires the owner: the customer route takes the customer JWT (401 without it; no
+  X-API-KEY, as before) and serves the files of the caller's own returns only (403 otherwise, also for a guest order).
+  URL and success response are unchanged.
+
 ## 4.0.0 — 2026-10-12
 
 ### Security

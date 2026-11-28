@@ -69,10 +69,18 @@ class TestAuthorizeApi:
         assert _list_returns(make_api_key(), jwt=customer_jwt, channel_idx="other-channel").status_code == 200
 
 
-@pytest.mark.django_db
-def test_return_attachment_answers_without_a_key():
-    request = factory.get("/")
-    response = get_order_attachment(
+def _get_unknown_attachment(**headers):
+    request = factory.get("/", **headers)
+    return get_order_attachment(
         request, channel_idx="any-channel", return_id=str(uuid.uuid4()), file_id="1", uid=str(uuid.uuid4())
     )
-    assert response.status_code == 404
+
+
+@pytest.mark.django_db
+def test_return_attachment_answers_without_a_key(customer_jwt):
+    assert _get_unknown_attachment(HTTP_AUTHORIZATION=f"Bearer {customer_jwt}").status_code == 404
+
+
+@pytest.mark.django_db
+def test_return_attachment_without_a_token_is_401():
+    assert _refusal(_get_unknown_attachment()) == (401, "UNAUTHORIZED", {})

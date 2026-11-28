@@ -45,11 +45,53 @@ def _jwt_backend(settings):
 
 
 @pytest.fixture
-def customer_jwt(db) -> str:
+def make_customer_jwt(db):
+    """Create a user with a customer and return the customer's access token (JWT)."""
     from django.contrib.auth import get_user_model
     from django_accounts.models import Customer
     from rest_framework_simplejwt.tokens import RefreshToken
 
-    user = get_user_model().objects.create_user(username="returner", email="returner@example.com")
-    Customer.objects.create(user=user)
-    return str(RefreshToken.for_user(user).access_token)
+    def make_customer_jwt(username: str) -> str:
+        user = get_user_model().objects.create_user(username=username, email=f"{username}@example.com")
+        Customer.objects.create(user=user)
+        return str(RefreshToken.for_user(user).access_token)
+
+    return make_customer_jwt
+
+
+@pytest.fixture
+def customer_jwt(make_customer_jwt) -> str:
+    return make_customer_jwt("returner")
+
+
+@pytest.fixture
+def checkout_channel(db):
+    """Create a returns channel and the checkout channel of the same idx; returns the checkout one."""
+    from django_checkout.models import Channel as CheckoutChannel
+    from django_regional.models import Country, Currency, Language
+
+    from django_returns.models import Channel
+
+    def checkout_channel(idx: str) -> CheckoutChannel:
+        language, _ = Language.objects.get_or_create(iso2="en", defaults={"iso3": "eng", "name_en": "English"})
+        currency, _ = Currency.objects.get_or_create(iso3="EUR", defaults={"name_en": "Euro"})
+        if not Country.objects.filter(iso2="PL").exists():  # Country.save() is blocked (seed model)
+            Country.objects.bulk_create([Country(iso2="PL", iso3="POL", name_en="Poland", name_pl="Polska")])
+        country = Country.objects.get(iso2="PL")
+        Channel.objects.create(idx=idx, label=idx)
+        return CheckoutChannel.objects.create(
+            idx=idx, label=idx, min_order_price=0, default_language=language, default_currency=currency,
+            default_country=country,
+        )  # fmt: skip
+
+    return checkout_channel
+
+
+@pytest.fixture
+def stored_files(db):
+    """Delete the files the test stored as return attachments."""
+    yield
+    from django_returns.models import ReturnAttachment
+
+    for attachment in ReturnAttachment.objects.all():
+        attachment.attachment.delete(save=False)

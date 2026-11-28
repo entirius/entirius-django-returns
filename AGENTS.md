@@ -37,6 +37,7 @@ src/django_returns/
 ├── settings.py             # host-overridable settings; PRIVATE_DIR required (fail-fast)
 ├── models/                 # APIKey, Channel, OrderReturn, ReturnAttachment (+BaseModel)
 ├── domain/dto/             # marshmallow-dataclass DTO for order returns
+├── services/               # attachment_service: allowed attachment types, checked before a file is stored
 ├── views/                  # storefront API (order_return, return_attachment) — X-API-KEY guarded
 ├── worker/order_return.py  # status flow + confirmation e-mail (django_email)
 ├── utils/                  # api decorators (django_utils), pagination; api_keys.py: the key check — django_access token
@@ -70,6 +71,7 @@ The test suite is an import smoke test (`tests/test_smoke.py`) — real RMA flow
 | `LOGO_URL` | `""` | logo used in e-mail templates |
 | `DAYS_TO_RETURN` | `14` | return window after the order was completed |
 | `PDF_RETURN_TEMPLATE` | module template | layout of the PDF return form |
+| `RETURNS_ALLOWED_ATTACHMENT_EXTENSIONS` | pdf, txt, csv, jpg, jpeg, png, gif, webp, heic, doc, docx, xls, xlsx, odt, ods | file types a customer attachment may have: the last extension of the name, case-insensitive; a type with a known signature must also start with it |
 
 ## Gotchas
 
@@ -77,3 +79,10 @@ The test suite is an import smoke test (`tests/test_smoke.py`) — real RMA flow
   URL's channel only; an order or a return of another channel answers 404 `4002`.
 - The listing sorts by `SORTABLE_FIELDS` (`created_at`, `modified_at`, `status`) only; any other `sort` field
   answers 400 `4016`.
+- A customer attachment (`POST returns/<return_id>`) whose type is not in `RETURNS_ALLOWED_ATTACHMENT_EXTENSIONS`, or
+  whose content does not start with its type's signature, answers 400 `4017`; nothing of that request is stored.
+- The customer attachment download (`returns/<return_id>/file/<file_id>/customer/<uid>`) takes no X-API-KEY, only the
+  customer JWT (401 without it), and serves the files of the caller's own returns only (403
+  `return_and_user_unmatched` otherwise, also when `uid` is not the caller's or the order is a guest order).
+- The staff download routes (`attachments/order_return/<pk>`, `attachments/order_attachment/<pk>`) answer 401 without
+  a permission, 404 for an unknown pk or a missing file, else the file as a download (`application/octet-stream`).

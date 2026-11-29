@@ -45,7 +45,8 @@ urlpatterns = [
 Required setting: `PRIVATE_DIR`, the root directory of attachment storage; the module refuses to import without it.
 The checkout module it builds on has required settings of its own, listed in
 https://github.com/entirius/entirius-django-checkout/blob/develop/README.md.
-Optional settings (`API_BASE_URL`, `DAYS_TO_RETURN`, `LOGO_URL`, `PDF_RETURN_TEMPLATE`) are listed in
+Optional settings (`API_BASE_URL`, `DAYS_TO_RETURN`, `LOGO_URL`, `PDF_RETURN_TEMPLATE`,
+`RETURNS_ALLOWED_ATTACHMENT_EXTENSIONS`) are listed in
 https://github.com/entirius/entirius-django-returns/blob/develop/AGENTS.md (section Settings).
 
 The storefront API reads its key from the `X-API-KEY` header. With `django_access` installed the key is an access

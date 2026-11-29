@@ -13,11 +13,9 @@ import json
 import pytest
 from django.test import RequestFactory
 from django_accounts.models import Customer
-from django_checkout.models import Channel as CheckoutChannel
 from django_checkout.models import Order
-from django_regional.models import Country, Currency, Language
 
-from django_returns.models import Channel, OrderReturn
+from django_returns.models import OrderReturn
 from django_returns.views.order_return import create_return, detail_return, get_return_candidate
 
 pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("_jwt_backend")]
@@ -25,26 +23,13 @@ pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("_jwt_backend")]
 HERE, ELSEWHERE = "shop-here", "shop-elsewhere"
 
 
-def _checkout_channel(idx: str) -> CheckoutChannel:
-    language, _ = Language.objects.get_or_create(iso2="en", defaults={"iso3": "eng", "name_en": "English"})
-    currency, _ = Currency.objects.get_or_create(iso3="EUR", defaults={"name_en": "Euro"})
-    if not Country.objects.filter(iso2="PL").exists():  # Country.save() is blocked (seed model)
-        Country.objects.bulk_create([Country(iso2="PL", iso3="POL", name_en="Poland", name_pl="Polska")])
-    country = Country.objects.get(iso2="PL")
-    Channel.objects.create(idx=idx, label=idx)
-    return CheckoutChannel.objects.create(
-        idx=idx, label=idx, min_order_price=0, default_language=language, default_currency=currency,
-        default_country=country,
-    )  # fmt: skip
-
-
 @pytest.fixture
-def returns(customer_jwt) -> dict[str, OrderReturn]:
+def returns(customer_jwt, checkout_channel) -> dict[str, OrderReturn]:
     """One return of the customer in each of two channels."""
     customer = Customer.objects.get(user__username="returner")
     made = {}
     for idx in (HERE, ELSEWHERE):
-        order = Order.objects.create(channel=_checkout_channel(idx), customer=customer, order_body={})
+        order = Order.objects.create(channel=checkout_channel(idx), customer=customer, order_body={})
         made[idx] = OrderReturn.objects.create(order=order, customer=customer)
     return made
 

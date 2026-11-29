@@ -9,10 +9,12 @@ from dataclasses import asdict
 from datetime import datetime
 from functools import reduce
 
+from django.contrib.auth.base_user import AbstractBaseUser
+from django.contrib.auth.models import AnonymousUser
 from django.core.files import File
 from django.db import transaction
 from django.forms.models import model_to_dict
-from django.http import FileResponse, HttpResponse
+from django.http import FileResponse, HttpResponse, HttpResponseNotFound
 from django.utils.translation import gettext_lazy as _
 from django.views.decorators.csrf import csrf_exempt
 from django_utils.api.decorators import (
@@ -45,6 +47,7 @@ from django_returns.models import (
     ReturnAttachment,
     ReturnStatus,
 )
+from django_returns.services import attachment_service
 from django_returns.utils.decorators import authorize_api
 from django_returns.utils.pagination import paginate
 from django_returns.worker.order_return import (
@@ -55,6 +58,8 @@ from django_returns.worker.order_return import (
 
 # Fields of OrderReturn a customer may sort the listing by; the client's key never reaches order_by() unchecked.
 SORTABLE_FIELDS = frozenset({"created_at", "modified_at", "status"})
+# Either permission lets staff download return files.
+DOWNLOAD_PERMISSIONS = ("django_returns.view_returnattachment", "django_returns.view_orderreturn")
 
 
 def listing_order(sort: list[dict] | None) -> list[str]:
@@ -63,6 +68,16 @@ def listing_order(sort: list[dict] | None) -> list[str]:
     if set(sorters) - SORTABLE_FIELDS:
         raise BadRequest("4016")
     return [field if str(direction).upper() == "ASC" else f"-{field}" for field, direction in sorters.items()]
+
+
+def validate_attachment_types(files: list, logger: ProcessLogger) -> None:
+    """BadRequest 4017 before anything is stored when one of the files has a type that is not allowed."""
+    try:
+        attachment_service.validate_attachments(files)
+    except attachment_service.AttachmentTypeNotAllowed as e:
+        logger.exception(e)
+        logger.set_code(4017)
+        raise BadRequest("4017") from e
 
 
 def cleanup_auxiliary_files(pdf_path):
@@ -445,6 +460,7 @@ def detail_return(request, channel_idx: str, return_id: str, *args, **kwargs):
             logger.error("Incorrect content-type. Set multipart/form-data")
             raise BadRequest("4013")
         all_attachments = request.FILES.keys()
+        validate_attachment_types([request.FILES.get(attachment) for attachment in all_attachments], logger)
         attachments = []
         for attachment in all_attachments:
             attachment_file = request.FILES.get(attachment)
@@ -587,17 +603,30 @@ def detail_return(request, channel_idx: str, return_id: str, *args, **kwargs):
         return get_detail_return(request, channel, return_id, *args, **kwargs)
 
 
+def may_download(user: AbstractBaseUser | AnonymousUser) -> bool:
+    return user.is_superuser or any(user.has_perm(permission) for permission in DOWNLOAD_PERMISSIONS)
+
+
+def download_response(return_attachment: ReturnAttachment | None) -> HttpResponse:
+    """The stored file as a download, never rendered by the browser; 404 when the attachment or its file is missing."""
+    stored = return_attachment.attachment if return_attachment else None
+    if not stored or not stored.storage.exists(stored.name):
+        return HttpResponseNotFound("Not found")
+    response = FileResponse(
+        stored.open("rb"),
+        as_attachment=True,
+        filename=os.path.basename(stored.name),
+        content_type="application/octet-stream",
+    )
+    response["X-Content-Type-Options"] = "nosniff"
+    return response
+
+
 def download_return_file_view(request, pk):
-    order_return = OrderReturn.objects.filter(id=pk).first().return_attachment
-    if (
-        request.user.is_superuser
-        or request.user.has_perm("django_returns.view_returnattachment")
-        or request.user.has_perm("django_returns.view_orderreturn")
-        and order_return
-    ):
-        return FileResponse(order_return.attachment)
-    else:
+    if not may_download(request.user):
         return HttpResponse("Unauthorized", status=401)
+    order_return = OrderReturn.objects.filter(id=pk).first()
+    return download_response(order_return.return_attachment if order_return else None)
 
 
 download_return_file_view.access_area = "returns.attachments"
@@ -605,16 +634,9 @@ download_return_file_view.access_levels = {"GET": "write"}
 
 
 def download_attachment_view(request, pk):
-    return_attachment = ReturnAttachment.objects.filter(id=pk).first()
-    if (
-        request.user.is_superuser
-        or request.user.has_perm("django_returns.view_returnattachment")
-        or request.user.has_perm("django_returns.view_orderreturn")
-        and return_attachment
-    ):
-        return FileResponse(return_attachment.attachment)
-    else:
+    if not may_download(request.user):
         return HttpResponse("Unauthorized", status=401)
+    return download_response(ReturnAttachment.objects.filter(id=pk).first())
 
 
 download_attachment_view.access_area = "returns.attachments"
